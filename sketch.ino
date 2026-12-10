@@ -18,28 +18,85 @@ Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);  //keypa
 Servo lockServo;    //lockServo object declaration
 
 const String correctPin = "1234";   //Define the authentication PIN
-String enteredPin;             //Declare variable for the PIN entered
+const String adminPin = "839271";   //Define admin PIN
+String enteredPin;       //Declare variable to store the entered PIN
 
-const byte servoPin = 10;   //Define the servo control pin
+const byte servoPin = 10;   //Define the servo control pin on Arduino controller
+
+const byte maxAttempts = 3;  //Attempts that will trigger 30 sec lockout
+const byte totalMaxAttempts = 10; //Attempts that will trigger indefinite lockout req admin intervention
+byte failedAttempts = 0;    //Counter to track # of failed attempts
+
+const unsigned long lockoutDuration = 30000;   //Define lockout duration for incorrect PIN 30 sec
+unsigned long lockoutStart;   //Store the lockout start time 
+bool lockedOut = false;   //Indicate status of 30 sec lockout
+bool adminLockout = false;  //Indefinite lockout requiring admin intervention
+
+const unsigned long adminRetryWaitDuration = 60000;   //Define lockout duration for incorrect admin PIN attempt
+unsigned long adminRetryWaitStart;    //Store timestamp for incorrectly entered admin PIN
+bool adminRetryWait = false;
 
 void setup() {    //Configure the system at startup
   lockServo.attach(servoPin);   //Associate servo with Arduino pin
   lockServo.write(0);   //Set servo to 0 degree position
 }
 
-void loop() {     //Detect keypad input
-  char key = keypad.getKey();
+void loop() {
+  if (adminLockout == true) { 
+    if (adminRetryWait == true){    //Handle incorrectly entered admin credentials
+      if (millis() - adminRetryWaitStart >= adminRetryWaitDuration){  //End waiting period for incorrectly entered admin PIN after 60 sec
+        adminRetryWait = false;
+      } else {
+          return;
+      }
+    }
+    char key = keypad.getKey();   //Detect keypad input
+
+    if (key != '\0') {
+      enteredPin += key;
+
+      if (enteredPin.length() == adminPin.length()) {
+        if (enteredPin == adminPin) {   //Handle correctly entered admin credentials
+          adminLockout = false;
+          failedAttempts = 0;
+        } else {    //Handle incorrectly entered admin credentials
+          adminRetryWait = true;
+          adminRetryWaitStart = millis();   //Timestamp moment of incorrectly entered admin PIN
+        }
+        enteredPin = "";
+      }
+    }
+    return;
+  }
+  if (lockedOut == true) {
+    if (millis() - lockoutStart >= lockoutDuration) {
+      lockedOut = false;
+    } else {
+        return;
+      }
+  }
+
+  char key = keypad.getKey(); //Detect keypad input
 
   if (key != '\0') {
     enteredPin += key;
 
     if (enteredPin.length() == 4){
-      if (enteredPin == correctPin) {     //Correct PIN entry
+      if (enteredPin == correctPin) {   //Handle correct PIN entry
+        failedAttempts = 0;
         lockServo.write(90);
         delay(5000);
         lockServo.write(0);
-      } else {                            //Incorrect PIN entry
+      } else {     //Incorrect PIN entry
         lockServo.write(0);
+        failedAttempts ++;    //If incorrect PIN, add one to # of failed attempts
+
+        if (failedAttempts >= totalMaxAttempts) {    //Trigger admin lockout
+          adminLockout = true;    
+        } else if (failedAttempts >= maxAttempts) {   //Trigger 30 sec lockout
+          lockedOut = true;
+          lockoutStart = millis();
+        }
       }
       enteredPin = "";      //Reset PIN entry
     }
