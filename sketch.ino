@@ -1,6 +1,8 @@
 #include <Keypad.h>   //keypad library
 #include <Servo.h>    //Servo library
 
+#include <EEPROM.h>   //Introdue nonvolatile memory
+
 const byte ROWS = 4;  //Define number of rows on keypad
 const byte COLS = 4;  //Define number of columns on keypad
 
@@ -36,9 +38,34 @@ const unsigned long adminRetryWaitDuration = 60000;   //Define lockout duration 
 unsigned long adminRetryWaitStart;    //Store timestamp for incorrectly entered admin PIN
 bool adminRetryWait = false;
 
+const int failedAttemptsAddress = 0;
+const int adminRetryWaitAddress = 1;
+
 void setup() {    //Configure the system at startup
   lockServo.attach(servoPin);   //Associate servo with Arduino pin
   lockServo.write(0);   //Set servo to 0 degree position
+
+  failedAttempts = EEPROM.read(failedAttemptsAddress);
+
+  if (failedAttempts == 255) {    //Set cleared failed attempts EEPROM address to 0
+    failedAttempts = 0;
+    EEPROM.update(failedAttemptsAddress, failedAttempts); //Restore failed attempts counter
+  }
+
+  if (failedAttempts >= totalMaxAttempts) {   //Admin lockout status restoration
+    adminLockout = true;
+  } else if (failedAttempts >= maxAttempts) {   //User lockout status restoration
+    lockedOut = true;
+    lockoutStart = millis();
+  }
+
+  if (EEPROM.read(adminRetryWaitAddress) == 255) { //Explicitly initialize EEPROM address for admin PIN retry wait period status
+    EEPROM.update(adminRetryWaitAddress, 0);
+  } else if (EEPROM.read(adminRetryWaitAddress) == 1) {
+    adminRetryWait = true;
+    adminRetryWaitStart = millis();
+  }
+  
 }
 
 void loop() {
@@ -46,6 +73,7 @@ void loop() {
     if (adminRetryWait == true){    //Handle incorrectly entered admin credentials
       if (millis() - adminRetryWaitStart >= adminRetryWaitDuration){  //End waiting period for incorrectly entered admin PIN after 60 sec
         adminRetryWait = false;
+        EEPROM.update(adminRetryWaitAddress, 0);
       } else {
           return;
       }
@@ -59,9 +87,11 @@ void loop() {
         if (enteredPin == adminPin) {   //Handle correctly entered admin credentials
           adminLockout = false;
           failedAttempts = 0;
+          EEPROM.update(failedAttemptsAddress, failedAttempts);
         } else {    //Handle incorrectly entered admin credentials
           adminRetryWait = true;
           adminRetryWaitStart = millis();   //Timestamp moment of incorrectly entered admin PIN
+          EEPROM.update(adminRetryWaitAddress, 1);
         }
         enteredPin = "";
       }
@@ -84,12 +114,14 @@ void loop() {
     if (enteredPin.length() == 4){
       if (enteredPin == correctPin) {   //Handle correct PIN entry
         failedAttempts = 0;
+        EEPROM.update(failedAttemptsAddress, failedAttempts);
         lockServo.write(90);
         delay(5000);
         lockServo.write(0);
       } else {     //Incorrect PIN entry
         lockServo.write(0);
         failedAttempts ++;    //If incorrect PIN, add one to # of failed attempts
+        EEPROM.update(failedAttemptsAddress, failedAttempts);
 
         if (failedAttempts >= totalMaxAttempts) {    //Trigger admin lockout
           adminLockout = true;    
