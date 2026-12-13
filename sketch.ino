@@ -1,7 +1,7 @@
 #include <Keypad.h>   //keypad library
 #include <Servo.h>    //Servo library
-
 #include <EEPROM.h>   //Introdue nonvolatile memory
+#include <SHA256.h>   //Introduce cryptographic hashing for storing PINs
 
 const byte ROWS = 4;  //Define number of rows on keypad
 const byte COLS = 4;  //Define number of columns on keypad
@@ -19,8 +19,11 @@ byte colPins[COLS] = {5, 4, 3, 2};
 Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);  //keypad object declaration
 Servo lockServo;    //lockServo object declaration
 
-const String correctPin = "1234";   //Define the authentication PIN
-const String adminPin = "839271";   //Define admin PIN
+SHA256 sha256;  //Create SHA 256 object
+byte generatedHash[32];   //Allocate memory for the generated hash
+
+const String correctPinHash = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
+const String adminPinHash = "319160923318a7e63b49485c67db35f57f5f9bbeca749a2f656d44ccc3176316";
 String enteredPin;       //Declare variable to store the entered PIN
 
 const byte servoPin = 10;   //Define the servo control pin on Arduino controller
@@ -83,8 +86,21 @@ void loop() {
     if (key != '\0') {
       enteredPin += key;
 
-      if (enteredPin.length() == adminPin.length()) {
-        if (enteredPin == adminPin) {   //Handle correctly entered admin credentials
+      if (enteredPin.length() == 6) {
+        sha256.reset();
+        sha256.update(enteredPin.c_str(), enteredPin.length());
+        sha256.finalize(generatedHash, 32);
+
+        String generatedHashHex = "";
+
+        for (byte i =  0; i < 32; i++){
+          if (generatedHash[i] < 16) {
+            generatedHashHex += "0";
+          }
+          generatedHashHex += String(generatedHash[i], HEX);
+        }
+
+        if (generatedHashHex == adminPinHash) {   //Handle correctly entered admin credentials
           adminLockout = false;
           failedAttempts = 0;
           EEPROM.update(failedAttemptsAddress, failedAttempts);
@@ -112,7 +128,20 @@ void loop() {
     enteredPin += key;
 
     if (enteredPin.length() == 4){
-      if (enteredPin == correctPin) {   //Handle correct PIN entry
+      sha256.reset();
+      sha256.update(enteredPin.c_str(), enteredPin.length());
+      sha256.finalize(generatedHash, 32);
+
+      String generatedHashHex = "";
+
+      for (byte i = 0; i < 32; i++) {
+        if (generatedHash[i] < 16) {
+          generatedHashHex += "0";
+        }
+        generatedHashHex += String(generatedHash[i], HEX);
+      }
+
+      if (generatedHashHex == correctPinHash) {   //Handle correct PIN entry
         failedAttempts = 0;
         EEPROM.update(failedAttemptsAddress, failedAttempts);
         lockServo.write(90);
