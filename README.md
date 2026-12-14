@@ -1,6 +1,6 @@
 # embedded-authentication-security
 
-Project Overview:
+## Project Overview:
 
 In this lab, I built a PIN-operated deadbolt locking mechanism inside of a Wokwi simmulation environment. The system is comprised of a 4x4 alphanumerical keypad, an Arduino Uno development board with an ATmega328P microcontroller, and a servo motor. I wrote the firmware source code in iterations starting with basic functionality to include an unlock function triggered by a correct user PIN entry and automatic re-lock after a 5-second delay. After testing basic functionality, I identified security weaknesses which I would then address in my next iteration.
 
